@@ -60,7 +60,7 @@ export function PayPanel({ trip, me, to }: { trip: Trip; me: string; to: string 
               </a>
             ))}
             <p><strong>Check the name before you send.</strong> If the payment page doesn't show {payee.name}'s, stop and ask them.</p>
-            {pay.monzo && (pence > 10_000 || pence < 100) && <p className="hint">Monzo may refuse a link payment {pence < 100 ? 'under £1' : 'over £100'}. If it does, pay another way and mark it paid.</p>}
+            {pay.monzo && (pence > 50_000 || pence < 100) && <p className="hint">Monzo may refuse a link payment {pence < 100 ? 'under £1' : 'over £500'}. If it does, pay another way and mark it paid.</p>}
           </section>
         ) : <p>{payee.name} hasn't added Monzo or PayPal. They can do it from Trip settings on their own phone.</p>}
         <button type="button" className="text" onClick={() => go(`#pay/${me}/${to}`, true)}>Paid another way? Record it</button>
