@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { allocate, parseAmount, toPence } from '../src/core/money'
-import { payLink, readUsername } from '../src/core/pay'
 import { balances, directDebts, simplify, suggestedPayments } from '../src/core/settle'
 import { applyOp, expenseShares, type Expense, type Op, type OpBody, type Trip } from '../src/core/trip'
 
@@ -119,36 +118,5 @@ describe('changes', () => {
     expect(() => run(trip, { type: 'removeMember', memberId: 'beth' })).toThrow(/beth/)
     expect(run(trip, { type: 'removeMember', memberId: 'dave' }).members).toHaveLength(3)
     expect(() => run(trip, { type: 'member', member: { id: 'new-1', name: 'BETH' } })).toThrow(/already/)
-  })
-})
-
-describe('payment details', () => {
-  const details = (pay: object, by = 'beth'): Op => ({ ...op({ type: 'payDetails', memberId: 'beth', pay }), by })
-  const beth = (trip: Trip) => trip.members.find((m) => m.id === 'beth')!
-
-  it('fills in the amount', () => {
-    expect(payLink('monzo', 'beth-b', 1205, 'Lisbon & "Porto"?')).toBe('https://monzo.me/beth-b/12.05?d=Lisbon%20%26%20%22Porto%22%3F')
-    expect(payLink('paypal', 'BethB', 100000, 'Lisbon')).toBe('https://paypal.me/BethB/1000.00GBP')
-  })
-  it('finds the username in what people paste, and nothing in other addresses', () => {
-    for (const s of ['bethb', ' @bethb ', 'monzo.me/bethb', 'https://monzo.me/bethb/10.00?d=hi']) expect(readUsername('monzo', s)).toBe('bethb')
-    for (const s of ['BethB', 'paypal.me/BethB', 'https://www.paypal.com/paypalme/BethB/25GBP']) expect(readUsername('paypal', s)).toBe('BethB')
-    expect(readUsername('paypal', '  ')).toBe('')
-    for (const s of ['https://evil.example/bethb', 'monzo.me.evil.example/bethb', 'beth/../dave', 'javascript:alert(1)', '..']) expect(readUsername('monzo', s)).toBeNull()
-    for (const s of ['beth@example.com', 'beth-b', 'a'.repeat(21)]) expect(readUsername('paypal', s)).toBeNull()
-  })
-  it('are set by their owner, noted in the history, and can be removed', () => {
-    const trip = applyOp(start(), T, details({ monzo: 'bethb', paypal: 'BethB', extra: 'x' }))
-    expect(beth(trip).pay).toEqual({ monzo: 'bethb', paypal: 'BethB' })
-    expect(trip.log[0]!.text).toContain('monzo.me/bethb')
-    expect(beth(applyOp(trip, T, details({})))).toEqual({ id: 'beth', name: 'beth' })
-    expect(() => applyOp(trip, T, details({ monzo: 'dave' }, 'dave'))).toThrow(/Only beth/)
-    for (const bad of [{ monzo: 'x/../y' }, { paypal: 'a b' }, { monzo: 5 }, { monzo: '' }, null]) expect(() => applyOp(trip, T, details(bad as object))).toThrow()
-  })
-  it('survive a rename, and cannot be slipped in with one', () => {
-    const trip = applyOp(start(), T, details({ monzo: 'bethb' }))
-    const renamed = run(trip, { type: 'member', member: { id: 'beth', name: 'Bethany', pay: { monzo: 'dave' } } })
-    expect(beth(renamed)).toEqual({ id: 'beth', name: 'Bethany', pay: { monzo: 'bethb' } })
-    expect(beth(run(start(), { type: 'member', member: { id: 'beth', name: 'B', pay: { monzo: 'dave' } } })).pay).toBeUndefined()
   })
 })

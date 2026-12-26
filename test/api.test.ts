@@ -33,6 +33,20 @@ describe('api', () => {
     expect(body.trip.name).toBe('Milan')
     expect(body.rejected).toHaveLength(2)
   })
+  it('never hands out payment usernames saved before they were retired, and drops them on the next change', async () => {
+    const old = 'C'.repeat(22)
+    const files = fileStore(dir)
+    const trip = applyOp(null, old, create)
+    const withPay = { ...trip, members: [{ ...trip.members[0]!, pay: { monzo: 'example-anna' } }],
+      log: [{ id: 'op-pay1', at, by: 'Anna', text: 'set their payment details to monzo.me/example-anna' }, ...trip.log] }
+    await files.save(withPay, null)
+    const shown = await (await get(`id=${old}`)).text()
+    expect(shown).toContain('Anna')
+    expect(shown).not.toContain('example-anna')
+    const { trip: after } = await (await post({ id: old, ops: [{ id: 'op-ren1', at, by: 'anna', type: 'rename', name: 'Pisa' }] })).json()
+    expect(after).toMatchObject({ name: 'Pisa', members: [{ id: 'anna', name: 'Anna' }] })
+    expect(JSON.stringify(await files.load(old))).not.toContain('example-anna')
+  })
   it('refuses junk', async () => {
     for (const body of [{}, { id: '../../etc/passwd', ops: [create] }, { id, ops: [] }, null]) expect((await post(body)).status).toBe(400)
     expect((await get('id=short')).status).toBe(400)
