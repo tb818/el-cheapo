@@ -68,7 +68,7 @@ export function TripPage({ id }: { id: string }) {
       </header>
       {(offline || (missing && unsent > 0)) && (
         <p className="notice" role="status"><CloudOff aria-hidden />
-          {missing ? "The server doesn't have this trip" : 'Offline'}{unsent ? `. ${unsent} ${unsent === 1 ? 'change' : 'changes'} waiting to send` : '. Showing the last copy'}</p>
+          {missing ? "The server doesn't have this trip" : navigator.onLine ? "Can't reach the server" : 'Offline'}{unsent ? `. ${unsent} ${unsent === 1 ? 'change' : 'changes'} waiting to send` : '. Showing the last copy'}</p>
       )}
       <Hero trip={trip} me={me} pence={net[me] ?? 0} />
       <div className="tabs" role="group" aria-label="View">

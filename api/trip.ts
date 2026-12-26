@@ -1,11 +1,24 @@
 import { applyOp, OpError, type Op, type Trip } from '../src/core/trip.js'
-import { store } from '../server/store.js'
+import { NoDatabaseError, store } from '../server/store.js'
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 const goodId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9]{22}$/.test(id)
 
+/** Say plainly when storage is the problem, without passing on any details of the database. */
+async function guard(work: () => Promise<Response>): Promise<Response> {
+  try {
+    return await work()
+  } catch (error) {
+    console.error(error)
+    return json({ error: error instanceof NoDatabaseError ? error.message : "The database isn't answering" }, 503)
+  }
+}
+
+export const GET = (request: Request) => guard(() => read(request))
+export const POST = (request: Request) => guard(() => write(request))
+
 /** GET /api/trip?id=…&rev=… returns the trip, or 204 when the caller already has that revision. */
-export async function GET(request: Request): Promise<Response> {
+async function read(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams
   const id = params.get('id')
   if (!goodId(id)) return json({ error: 'Bad trip link' }, 400)
@@ -16,7 +29,7 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 /** POST { id, ops } applies the changes in order. Ones that aren't allowed come back in `rejected`. */
-export async function POST(request: Request): Promise<Response> {
+async function write(request: Request): Promise<Response> {
   const raw = await request.text()
   if (raw.length > 1_000_000) return json({ error: 'Too much at once' }, 413)
   let body: { id?: unknown; ops?: unknown }

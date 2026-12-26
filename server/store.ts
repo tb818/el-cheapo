@@ -70,12 +70,21 @@ export function fileStore(dir: string): Store {
   }
 }
 
+export class NoDatabaseError extends Error {}
+
+/** Vercel can put a prefix on the names it sets, such as STORAGE_DATABASE_URL, so accept those too. */
+export function databaseUrl(env: Record<string, string | undefined>): string | undefined {
+  const find = (ending: string) => env[ending] ?? Object.entries(env).find(([k, v]) => k.endsWith(`_${ending}`) && v)?.[1]
+  const url = find('DATABASE_URL') ?? find('POSTGRES_URL') ?? env.STORAGE_URL
+  return url && /^postgres(ql)?:\/\//.test(url) ? url : undefined
+}
+
 let shared: Store | undefined
 export function store(): Store {
   if (shared) return shared
   if (process.env.DATA_DIR) return (shared = fileStore(process.env.DATA_DIR))
-  const url = process.env.DATABASE_URL
-  if (!url) throw new Error('DATABASE_URL is not set. Add a Neon database to the Vercel project')
+  const url = databaseUrl(process.env)
+  if (!url) throw new NoDatabaseError('No database is connected. Add one under Storage in the Vercel project, then redeploy')
   const sql = neon(url)
   return (shared = postgresStore((text, values) => sql.query(text, values)))
 }

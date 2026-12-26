@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { fileStore, postgresStore } from '../server/store'
+import { databaseUrl, fileStore, postgresStore } from '../server/store'
 import { applyOp, type Op, type Trip } from '../src/core/trip'
 
 const dir = mkdtempSync(join(tmpdir(), 'cheapo-'))
@@ -57,4 +57,12 @@ describe.each([
     expect(await store.save(next, trip.rev)).toBe(false)
     expect(await store.load(id)).toEqual(next)
   })
+})
+
+it('finds the database address with or without a prefix', () => {
+  const url = 'postgresql://db.example/x'
+  expect(databaseUrl({ DATABASE_URL: url })).toBe(url)
+  expect(databaseUrl({ STORAGE_DATABASE_URL: url })).toBe(url)
+  expect(databaseUrl({ POSTGRES_URL: url })).toBe(url)
+  expect(databaseUrl({ OTHER: url, DATABASE_URL: '' })).toBeUndefined()
 })
