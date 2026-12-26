@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { hasPay, type PayDetails } from './core/pay.js'
 import type { Rates } from './core/rates.js'
 import { applyOp, OpError, type Op, type OpBody, type Trip } from './core/trip.js'
 
 /** What this phone knows about one trip: the server's last copy, and changes it hasn't sent yet. */
-interface Saved { server: Trip | null; queue: Op[]; me: string | null }
+interface Saved {
+  server: Trip | null
+  queue: Op[]
+  me: string | null
+  /** Payment details this phone has accepted: your own as you saved them, and friends' as first seen or last checked. */
+  trusted?: Record<string, PayDetails>
+}
 
 const PREFIX = 'trip:'
 const POLL_MS = 12_000
@@ -74,6 +81,26 @@ function view({ server, queue }: Saved, id: string): Trip | null {
   return trip
 }
 
+// --- Payment details. Anyone with the link can change them, so each phone remembers what it saw. ---
+
+/** Take friends' details at face value the first time. Yours never are, so a stranger can't quietly fill them in. */
+function noteNewDetails(s: Saved): Saved {
+  if (!s.me || !s.server) return s
+  const trusted = { ...s.trusted }
+  for (const m of s.server.members) if (m.id !== s.me && hasPay(m.pay)) trusted[m.id] ??= m.pay!
+  return { ...s, trusted }
+}
+export const trustPay = (id: string, memberId: string, pay: PayDetails) =>
+  update(id, (s) => ({ ...s, trusted: { ...s.trusted, [memberId]: pay } }))
+
+export function savePayDetails(id: string, me: string, pay: PayDetails): string | null {
+  const problem = change(id, { type: 'payDetails', memberId: me, pay }, me)
+  if (problem) return problem
+  trustPay(id, me, pay)
+  writeJson('my-pay', pay)
+  return null
+}
+
 // --- Messages at the bottom of the screen ---
 
 export interface Toast { key: number; text: string; undo?: () => void }
@@ -127,7 +154,7 @@ async function syncNow(id: string) {
         const done = new Set(sent.map((op) => op.id))
         // Someone may have left the trip on this phone while the request was in flight.
         if (localStorage.getItem(PREFIX + id) === null && !open.has(id)) return
-        update(id, (s) => ({
+        update(id, (s) => noteNewDetails({
           ...s,
           server: !s.server || trip.rev >= s.server.rev ? trip : s.server,
           queue: s.queue.filter((op) => !done.has(op.id)),
@@ -149,7 +176,7 @@ async function syncNow(id: string) {
 /** Trips currently on screen. */
 const open = new Set<string>()
 
-export interface TripState { trip: Trip | null; me: string | null; unsent: number; offline: boolean; missing: boolean }
+export interface TripState { trip: Trip | null; me: string | null; unsent: number; offline: boolean; missing: boolean; trusted: Record<string, PayDetails> }
 
 export function useTrip(id: string): TripState {
   const v = useVersion()
@@ -171,7 +198,7 @@ export function useTrip(id: string): TripState {
     const saved = read(id)
     const trip = view(saved, id)
     const me = trip?.members.some((m) => m.id === saved.me) ? saved.me : null
-    return { trip, me, unsent: saved.queue.length, offline: offline.has(id), missing: missing.has(id) }
+    return { trip, me, unsent: saved.queue.length, offline: offline.has(id), missing: missing.has(id), trusted: saved.trusted ?? {} }
   }, [id, v])
 }
 
@@ -204,7 +231,12 @@ export function change(id: string, body: OpBody, by?: string): string | null {
   return null
 }
 
-export const setMe = (id: string, me: string | null) => update(id, (s) => ({ ...s, me }))
+export const setMe = (id: string, me: string | null) => update(id, (s) => {
+  if (s.me === me) return s
+  // What this phone took at face value for a friend isn't proof once that friend is you.
+  const { [me ?? '']: _, ...trusted } = s.trusted ?? {}
+  return noteNewDetails({ ...s, me, trusted })
+})
 
 export function forgetTrip(id: string) {
   localStorage.removeItem(PREFIX + id)

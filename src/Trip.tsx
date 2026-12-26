@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { change, go, newId, setMe, showToast, sync, useLocation, useRates, useTrip } from './data'
 import { ExpenseForm } from './ExpenseForm'
 import { PaymentForm } from './PaymentForm'
+import { PayDetailsPanel, PayPanel, TamperNotice } from './PayPanels'
 import { SettingsPanel } from './Settings'
 import { CATEGORY_LOOK, showDay } from './ui'
 import { formatMoney } from './core/money.js'
+import { hasPay } from './core/pay.js'
 import { balances, simplify, directDebts, suggestedPayments } from './core/settle.js'
 import { CATEGORIES, expensePence, expenseShares, type Trip } from './core/trip.js'
 
@@ -70,6 +72,7 @@ export function TripPage({ id }: { id: string }) {
         <p className="notice" role="status"><CloudOff aria-hidden />
           {missing ? "The server doesn't have this trip" : navigator.onLine ? "Can't reach the server" : 'Offline'}{unsent ? `. ${unsent} ${unsent === 1 ? 'change' : 'changes'} waiting to send` : '. Showing the last copy'}</p>
       )}
+      <TamperNotice trip={trip} me={me} />
       <Hero trip={trip} me={me} pence={net[me] ?? 0} />
       <div className="tabs" role="group" aria-label="View">
         {TABS.map(([key, text]) => (
@@ -84,6 +87,8 @@ export function TripPage({ id }: { id: string }) {
       {action === 'add' && <ExpenseForm trip={trip} me={me} />}
       {action === 'edit' && editing && <ExpenseForm trip={trip} me={me} existing={editing} />}
       {action === 'pay' && <PaymentForm trip={trip} me={me} from={a} to={b} />}
+      {action === 'send' && <PayPanel key={a} trip={trip} me={me} to={a} />}
+      {action === 'details' && <PayDetailsPanel trip={trip} me={me} />}
       {action === 'settings' && <SettingsPanel trip={trip} me={me} />}
     </main>
   )
@@ -226,10 +231,15 @@ function SettleUp({ trip, me, net }: { trip: Trip; me: string; net: Record<strin
             <li key={`${t.from}-${t.to}`} className="row">
               <span className="grow"><strong>{name(t.from)}</strong> {t.from === me ? 'pay' : 'pays'} <strong>{lower(t.to)}</strong></span>
               <b>{formatMoney(t.pence)}</b>
-              <button type="button" className="secondary small" onClick={() => go(`#pay/${t.from}/${t.to}`)}>Mark paid</button>
+              {t.from === me && hasPay(trip.members.find((m) => m.id === t.to)?.pay)
+                ? <button type="button" className="primary small" onClick={() => go(`#send/${t.to}`)}>Pay</button>
+                : <button type="button" className="secondary small" onClick={() => go(`#pay/${t.from}/${t.to}`)}>Mark paid</button>}
             </li>
           ))}
         </ul>
+        {payments.some((t) => t.to === me) && !hasPay(trip.members.find((m) => m.id === me)?.pay) && (
+          <button type="button" className="secondary" onClick={() => go('#details')}>Let friends pay you by Monzo or PayPal</button>
+        )}
         <label className="switch">
           <span className="grow"><strong>Simplify payments</strong>
             <small>{trip.simplify

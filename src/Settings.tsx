@@ -2,6 +2,7 @@ import { Download, Share2, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { change, forgetTrip, go, newId, setMe, showToast, useTrip } from './data'
 import { toCsv } from './csv'
+import { describePay } from './core/pay.js'
 import { isInvolved, type Member, type Trip } from './core/trip.js'
 import { shareTrip } from './Trip'
 import { Field, MemberSelect, Panel } from './ui'
@@ -44,6 +45,11 @@ export function SettingsPanel({ trip, me }: { trip: Trip; me: string }) {
           <p className="hint">New people aren't added to expenses that already exist.</p>
         </section>
         <Field label="You are">{(id) => <MemberSelect id={id} members={trip.members} me={null} value={me} onChange={(v) => setMe(trip.id, v)} />}</Field>
+        <section>
+          <h3>How to pay you</h3>
+          <p className="hint">{describePay(trip.members.find((m) => m.id === me)?.pay) || 'Add Monzo or PayPal, and friends who owe you can pay with the amount filled in.'}</p>
+          <button type="button" className="secondary" onClick={() => go('#details')}>{trip.members.find((m) => m.id === me)?.pay ? 'Change' : 'Add Monzo or PayPal'}</button>
+        </section>
         <section>
           <h3>Share and export</h3>
           <p className="hint">Anyone with the link can see and change this trip.</p>
