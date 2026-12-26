@@ -1,11 +1,10 @@
 import { allocate, formatMoney, toPence } from './money.js'
-import { describePay, hasPay, isUsername, PROVIDERS, samePay, type PayDetails } from './pay.js'
 
 export type SplitMode = 'equal' | 'shares' | 'percent' | 'exact'
 export const CATEGORIES = ['food', 'drinks', 'groceries', 'stay', 'travel', 'fun', 'shopping', 'other'] as const
 export type Category = (typeof CATEGORIES)[number]
 
-export interface Member { id: string; name: string; pay?: PayDetails }
+export interface Member { id: string; name: string }
 export interface Expense {
   id: string
   title: string
@@ -45,7 +44,6 @@ export type OpBody =
   | { type: 'simplify'; on: boolean }
   | { type: 'member'; member: Member }
   | { type: 'removeMember'; memberId: string }
-  | { type: 'payDetails'; memberId: string; pay: PayDetails }
   | { type: 'expense'; expense: Expense }
   | { type: 'deleteExpense' | 'restoreExpense'; expenseId: string }
   | { type: 'payment'; payment: Payment }
@@ -93,20 +91,7 @@ function cleanMember(trip: Trip, m: Member): Member {
   const name = text(m.name, 40, 'Name')
   const clash = trip.members.some((o) => o.id !== m.id && o.name.toLowerCase() === name.toLowerCase())
   check(!clash, `There's already a ${name} on this trip`)
-  // Payment details only ever change through their own operation, so a rename can't slip new ones in.
-  const pay = trip.members.find((o) => o.id === m.id)?.pay
-  return pay ? { id: m.id, name, pay } : { id: m.id, name }
-}
-
-function cleanPay(pay: PayDetails): PayDetails {
-  check(pay && typeof pay === 'object', 'Bad payment details')
-  const clean: PayDetails = {}
-  for (const p of PROVIDERS) {
-    if (pay[p] === undefined) continue
-    check(isUsername(p, pay[p]), 'That username has something in it that it can\'t have')
-    clean[p] = pay[p]
-  }
-  return clean
+  return { id: m.id, name }
 }
 
 function cleanExpense(trip: Trip, e: Expense): Expense {
@@ -197,16 +182,6 @@ export function applyOp(current: Trip | null, tripId: string, op: Op): Trip {
       check(trip.members.length > 1, 'A trip needs at least one person')
       trip.members = trip.members.filter((m) => m.id !== op.memberId)
       return record(trip, op, `removed ${who}`)
-    }
-    case 'payDetails': {
-      const member = trip.members.find((m) => m.id === op.memberId)
-      check(member, 'That person is no longer on the trip')
-      check(op.by === member.id, `Only ${member.name} can change how they're paid`)
-      const pay = cleanPay(op.pay)
-      if (samePay(member.pay, pay)) return current
-      if (hasPay(pay)) member.pay = pay
-      else delete member.pay
-      return record(trip, op, hasPay(pay) ? `set their payment details to ${describePay(pay)}` : 'removed their payment details')
     }
     case 'expense': {
       const expense = cleanExpense(trip, op.expense)

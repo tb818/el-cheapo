@@ -1,3 +1,4 @@
+import { dropPayDetails } from '../src/core/retired.js'
 import { applyOp, OpError, type Op, type Trip } from '../src/core/trip.js'
 import { NoDatabaseError, store } from '../server/store.js'
 
@@ -25,7 +26,7 @@ async function read(request: Request): Promise<Response> {
   const trip = await store().load(id, Number(params.get('rev') ?? -1))
   if (!trip) return json({ error: 'Trip not found' }, 404)
   if (trip === 'same') return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
-  return json({ trip })
+  return json({ trip: dropPayDetails(trip) })
 }
 
 /** POST { id, ops } applies the changes in order. Ones that aren't allowed come back in `rejected`. */
@@ -42,7 +43,8 @@ async function write(request: Request): Promise<Response> {
   if (!goodId(id) || !Array.isArray(ops) || !ops.length || ops.length > 500) return json({ error: 'Bad request' }, 400)
 
   for (let attempt = 0; attempt < 8; attempt++) {
-    const before = await store().load(id) as Trip | null
+    const stored = await store().load(id) as Trip | null
+    const before = stored && dropPayDetails(stored)
     let trip = before
     const rejected: { id: string; error: string }[] = []
     for (const op of ops as Op[]) {
