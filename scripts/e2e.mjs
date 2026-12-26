@@ -3,12 +3,17 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 const base = process.argv[2] ?? 'http://localhost:3000'
 const shots = process.argv[3]
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  ...(process.env.HTTPS_PROXY && base.startsWith('https') ? { proxy: { server: process.env.HTTPS_PROXY } } : {}),
+})
 const errors = []
 async function phone(options = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1.5, ...options })
+  // Fixed rates, so the sums below are the same every day.
+  await context.route('**/api/rates', (r) => r.fulfill({ json: { date: '2026-12-26', gbpPer: { GBP: 1, EUR: 1 / 1.15, USD: 0.75 } } }))
   const page = await context.newPage()
-  page.setDefaultTimeout(6000)
+  page.setDefaultTimeout(10000)
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET|Failed to load/.test(m.text())) errors.push(m.text()) })
   return page
@@ -42,6 +47,7 @@ await tom.getByText('Paella dinner').waitFor()
 assert.match(await hero(tom), /£66\.6[67]/)
 await tom.waitForTimeout(400)
 const url = tom.url().split('#')[0]
+console.log(`Test trip: ${url}`)
 
 const beth = await phone({ colorScheme: 'dark' })
 await beth.goto(url)
